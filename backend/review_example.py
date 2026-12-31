@@ -4,4 +4,4 @@ from app.changes import normalize
 
 
 def clean_text(text):
-    return normalize(text, True)
+    return normalize(text, False)
