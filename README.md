@@ -57,11 +57,11 @@ The index covers up to 2,000 eligible files, 128 KiB each and 8 MiB total. CodeL
 
 ## Automatic GitHub reviews
 
-The [review workflow](.github/workflows/codelens.yml) runs on opened, reopened, updated and ready-for-review pull requests once it is on the repository's default branch. Drafts are skipped. No hosted CodeLens backend, account or API key is required. This workflow reviews PRs in the repository containing CodeLens.
+The [review workflow](.github/workflows/codelens.yml) runs after CI completes on opened, reopened, updated and ready-for-review pull requests. It also runs when tests fail. Drafts are skipped. No hosted CodeLens backend, account or API key is required. This workflow reviews PRs in the repository containing CodeLens.
 
-- The job uses the trusted default checkout and installs its pinned dependencies. It reads PR file patches through GitHub's API, uses the base commit for context and never checks out or runs the proposed branch. Keep this separation when editing the [pull_request_target workflow](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+- The job uses the trusted default checkout and installs its pinned dependencies. It reads PR file patches through GitHub's API, uses the base commit for context and never checks out or runs the proposed branch. The [workflow_run trigger](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run) consumes no artifacts or caches from the PR. No changes to GitHub’s default public-repository event policy are required.
 - Permissions are limited to reading contents and writing pull requests. The workflow submits a single advisory COMMENT review per head commit. It cannot approve, request changes or merge through the review code. Up to eight high or medium findings appear inline. If GitHub rejects line placement, CodeLens retries with locations in the review body.
-- The reviewer rechecks both commit IDs before posting. New pushes cancel older runs. Already reviewed commits are skipped. Files missing complete patches, pure deletions and files outside the review limits are counted as skipped. A review with no eligible input assigns no score.
+- The reviewer rechecks both commit IDs before posting. Runs are serialized and stale revisions are skipped. Already reviewed commits are skipped. Files missing complete patches, pure deletions and files outside the review limits are counted as skipped. A review with no eligible input assigns no score.
 - By default GitHub runs deterministic checks only. For optional same-repository AI review, set the Actions variable `CODELENS_AI` to `true` and supply the `OPENAI_API_KEY` Actions secret. Forks stay local. Enabling AI sends source data to a third party and can incur API charges. Disable **CodeLens PR review** in Actions to stop automatic reviews.
 
 ## Analysis and limits

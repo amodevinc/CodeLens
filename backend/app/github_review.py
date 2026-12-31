@@ -184,13 +184,60 @@ def review_pull(client, event, repo: Path, *, use_ai=False, publish=False):
     return f"Submitted advisory review for {head[:12]}."
 
 
+def review_run(client, event, repo: Path, *, use_ai=False):
+    """Resolve the triggering revision using GitHub metadata, never PR artifacts."""
+    run = event["workflow_run"]
+    if (
+        run["event"] != "pull_request"
+        or run["path"] != ".github/workflows/ci.yml"
+        or run.get("conclusion") == "cancelled"
+    ):
+        return "No eligible PR workflow."
+    sha = run["head_sha"]
+    if not SHA.fullmatch(sha):
+        raise ReviewError("Invalid workflow revision.")
+    base_id = event["repository"]["id"]
+    head_id = (run.get("head_repository") or {}).get("id")
+    if not head_id:
+        return "Head repository is unavailable."
+    # GitHub can omit pull_requests for forks. Only follow a matching open PR
+    # against this repository with the exact revision that was checked.
+    links = run.get("pull_requests") or _page_items(client, f"commits/{sha}/pulls")
+    outcomes = []
+    for link in links:
+        if (
+            link["base"]["repo"]["id"] != base_id
+            or link["head"]["sha"] != sha
+            or link.get("state", "open") != "open"
+        ):
+            continue
+        number = int(link["number"])
+        pr = client.get(f"pulls/{number}").raise_for_status().json()
+        if (
+            pr["base"]["repo"]["id"] != base_id
+            or pr["head"]["sha"] != sha
+            or (pr["head"].get("repo") or {}).get("id") != head_id
+        ):
+            continue
+        outcomes.append(
+            review_pull(
+                client,
+                {"number": number, "pull_request": pr},
+                repo,
+                use_ai=use_ai and head_id == base_id,
+                publish=True,
+            )
+        )
+    return " ".join(outcomes) or "No open PR matches this revision."
+
+
 def main():
     try:
-        if os.environ.get("GITHUB_EVENT_NAME") != "pull_request_target":
-            raise ReviewError("Expected a pull_request_target event.")
+        if os.environ.get("GITHUB_EVENT_NAME") != "workflow_run":
+            raise ReviewError("Expected a workflow_run event.")
         event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
         full_name = os.environ["GITHUB_REPOSITORY"]
-        if event["pull_request"]["base"]["repo"]["full_name"] != full_name or not re.fullmatch(
+        if event["repository"]["full_name"] != full_name or not re.fullmatch(
             r"[\w.-]+/[\w.-]+", full_name
         ):
             raise ReviewError("Repository mismatch.")
@@ -206,12 +253,11 @@ def main():
             follow_redirects=False,
         ) as client:
             print(
-                review_pull(
+                review_run(
                     client,
                     event,
                     Path(os.environ["GITHUB_WORKSPACE"]),
                     use_ai=bool(os.getenv("OPENAI_API_KEY")),
-                    publish=True,
                 )
             )
     except httpx.HTTPStatusError as exc:
