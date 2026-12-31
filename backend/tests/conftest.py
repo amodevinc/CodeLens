@@ -5,9 +5,10 @@ import uuid
 
 # Point at a throwaway sqlite DB for the whole test session, before app modules
 # (which read DATABASE_URL at import time) get imported.
-_tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.name}"
-os.environ["SECRET_KEY"] = "test-secret"
+_tmp_dir = tempfile.TemporaryDirectory()
+os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_dir.name}/reviews.db"
+os.environ["SECRET_KEY"] = "test-secret-" * 4
+os.environ["OPENAI_API_KEY"] = ""
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

@@ -1,0 +1,30 @@
+diff --git a/src/orders.ts b/src/orders.ts
+--- a/src/orders.ts
++++ b/src/orders.ts
+@@ -12,6 +12,10 @@
+ export function parseQuantity(raw: string) {
+-  const quantity = Number(raw);
+-  return quantity || 1;
++  const quantity = Number.parseInt(raw, 10);
++
++  if (quantity === NaN) {
++    throw new Error("Invalid quantity");
++  }
++  return quantity;
+ }
+
+ export function formatOrder(order: Order) {
+diff --git a/api/orders.py b/api/orders.py
+--- a/api/orders.py
++++ b/api/orders.py
+@@ -24,5 +24,9 @@
+ def load_orders(client):
+-    return client.fetch_orders()
++    try:
++        return client.fetch_orders()
++    except Exception:
++        print("Order lookup failed")
++        return []
+
+ def order_count(client):
+     return len(load_orders(client))

@@ -1,11 +1,13 @@
-from datetime import datetime, timezone
-from sqlalchemy import String, Integer, DateTime, ForeignKey, Text, Float
+from datetime import UTC, datetime
+
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.database import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class User(Base):
@@ -33,3 +35,14 @@ class Review(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     owner: Mapped["User"] = relationship(back_populates="reviews")
+
+
+class ReviewContext(Base):
+    """Store only coverage and line references. Never retain uploaded source snapshots."""
+
+    __tablename__ = "review_contexts"
+
+    review_id: Mapped[int] = mapped_column(
+        ForeignKey("reviews.id", ondelete="CASCADE"), primary_key=True
+    )
+    coverage_json: Mapped[str] = mapped_column(Text, nullable=False)
