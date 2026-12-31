@@ -147,3 +147,65 @@ def test_permission_failure_is_not_retried(github):
     with pytest.raises(httpx.HTTPStatusError):
         github.run()
     assert len(github.posts) == 1
+
+
+def run_event():
+    return {
+        "repository": {"id": 1},
+        "workflow_run": {
+            "event": "pull_request",
+            "path": ".github/workflows/ci.yml",
+            "head_sha": HEAD,
+            "head_repository": {"id": 2},
+            "pull_requests": [{**PR, "number": 12}],
+            "conclusion": "failure",
+        },
+    }
+
+
+def test_completed_ci_resolves_fork_without_artifacts(github):
+    event = run_event()
+    event["workflow_run"]["pull_requests"] = []
+
+    def transport(request):
+        if request.url.path == f"/commits/{HEAD}/pulls":
+            return httpx.Response(200, json=[{**PR, "number": 12}])
+        return github.request(request)
+
+    with httpx.Client(
+        base_url="https://github.invalid/", transport=httpx.MockTransport(transport)
+    ) as client:
+        result = github_review.review_run(client, event, Path("."))
+    assert "Submitted" in result and len(github.posts) == 1
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"event": "push"},
+        {"path": "other.yml"},
+        {"conclusion": "cancelled"},
+        {"head_sha": "c" * 40},
+        {"head_repository": {"id": 42}},
+    ],
+)
+def test_different_origin_or_revision_never_posts(github, override):
+    event = run_event()
+    event["workflow_run"].update(override)
+    with httpx.Client(
+        base_url="https://github.invalid/", transport=httpx.MockTransport(github.request)
+    ) as client:
+        github_review.review_run(client, event, Path("."))
+    assert not github.posts
+
+
+def test_same_repository_review_run_posts_once(github):
+    event = run_event()
+    event["workflow_run"]["head_repository"] = {"id": 1}
+    github.pr = {**PR, "head": {"sha": HEAD, "repo": {"id": 1}}}
+    with httpx.Client(
+        base_url="https://github.invalid/", transport=httpx.MockTransport(github.request)
+    ) as client:
+        result = github_review.review_run(client, event, Path("."))
+    assert "Submitted" in result
+    assert github.posts[0]["commit_id"] == HEAD
