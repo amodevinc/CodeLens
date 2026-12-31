@@ -35,3 +35,14 @@ class Review(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     owner: Mapped["User"] = relationship(back_populates="reviews")
+
+
+class ReviewContext(Base):
+    """Store only coverage and line references. Never retain uploaded source snapshots."""
+
+    __tablename__ = "review_contexts"
+
+    review_id: Mapped[int] = mapped_column(
+        ForeignKey("reviews.id", ondelete="CASCADE"), primary_key=True
+    )
+    coverage_json: Mapped[str] = mapped_column(Text, nullable=False)

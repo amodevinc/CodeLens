@@ -177,3 +177,22 @@ code, textarea { font-family: var(--mono); }
   .composer textarea { font-size: 16px; padding: 12px; }
 }
 .new { font-size: 12px; color: var(--blue); font-weight: 600; }
+.attachment { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin: 19px 0;
+  padding: 0 0 18px; border-bottom: 1px solid var(--border); font-size: 14px; overflow-wrap: anywhere; }
+.attachment strong, .coverage summary { display: flex; align-items: center; gap: 8px; font-weight: 620; }
+.attachment p, .coverage summary span { color: var(--muted); font-weight: 420; font-size: 13px; }
+.attachment p { margin-top: 5px; }
+.attachment svg, .coverage svg { width: 18px; height: 18px; color: var(--blue); }
+.attachment summary { margin-top: 5px; cursor: pointer; color: var(--blue); font-size: 13px; }
+.attachment ul { max-height: 9rem; overflow-y: auto; margin-top: 6px; font: 12px/1.7 var(--mono); }
+.coverage { margin-bottom: 18px; font-size: 14px; }
+.coverage summary { padding: 14px 18px; cursor: pointer; flex-wrap: wrap; }
+.coverage summary::after { content: "+"; margin-left: auto; }
+.coverage[open] summary::after { content: "−"; }
+.coverage ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(350px,100%),1fr)); padding: 0 18px 15px; gap: 8px; }
+.coverage li { display: flex; align-items: baseline; gap: 12px; font-size: 12px; overflow-wrap: anywhere; }
+.coverage li span { color: var(--muted); flex: none; }
+@media (max-width: 600px) {
+  .attachment { align-items: start; flex-direction: column; gap: 12px; }
+  .coverage summary span { order: 1; flex: 0 0 100%; }
+}

@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.changes import MAX_SIZE, File
+from app.repository import Coverage
 
 
 class UserCreate(BaseModel):
@@ -27,6 +28,7 @@ class ReviewCreate(BaseModel):
     code: str = Field(min_length=1, max_length=MAX_SIZE)
     language: str = Field(default="python", min_length=1, max_length=50)
     use_ai: bool = True
+    repository_files: dict[str, str] | None = None
 
 
 class Issue(BaseModel):
@@ -61,6 +63,7 @@ class ReviewExample(ReviewContent):
 
 
 class ReviewDetail(ReviewOut):
+    context: Coverage | None = None
     code: str
     files: list[File]
 

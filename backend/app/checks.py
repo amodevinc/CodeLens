@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -140,6 +141,7 @@ def python_checks(file, lines, partial):
             ",".join(PYTHON_RULES),
             "-",
         ],
+        env={k: v for k, v in os.environ.items() if k in {"PATH", "SYSTEMROOT", "LANG", "TMPDIR"}},
         input=code,
         text=True,
         capture_output=True,

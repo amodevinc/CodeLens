@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 from app import ai_review, auth, models, schemas
 from app.changes import InvalidChange, normalize, parse_change
 from app.database import Database
+from app.repository import Coverage, Snapshot
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
 
@@ -28,7 +29,11 @@ def create_review(
 ):
     code = normalize(payload.code)
     try:
-        result = ai_review.review_code(code, payload.language, payload.use_ai)
+        repository = (
+            Snapshot.uploaded(payload.repository_files) if payload.repository_files is not None else None
+        )
+        use_ai = payload.use_ai and (repository is None or "use_ai" in payload.model_fields_set)
+        result = ai_review.review_code(code, payload.language, use_ai, repository=repository)
     except InvalidChange as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -42,10 +47,15 @@ def create_review(
         source=result.source,
     )
     db.add(review)
+    if result.context:
+        db.flush()
+        db.add(models.ReviewContext(review_id=review.id, coverage_json=result.context.model_dump_json()))
     db.commit()
     db.refresh(review)
 
-    return schemas.ReviewDetail(**_to_review_out(review).model_dump(), code=code, files=result.files)
+    return schemas.ReviewDetail(
+        **_to_review_out(review).model_dump(), code=code, files=result.files, context=result.context
+    )
 
 
 @router.get("", response_model=list[schemas.ReviewOut])
@@ -111,7 +121,11 @@ def get_review(
     except InvalidChange:
         # Legacy reviews could contain blank or otherwise unconstrained text.
         files = []
-    return schemas.ReviewDetail(**_to_review_out(review).model_dump(), code=code, files=files)
+    record = db.get(models.ReviewContext, review.id)
+    coverage = Coverage.model_validate_json(record.coverage_json) if record else None
+    return schemas.ReviewDetail(
+        **_to_review_out(review).model_dump(), code=code, files=files, context=coverage
+    )
 
 
 def _to_review_out(review: models.Review, include_edits=True) -> schemas.ReviewOut:

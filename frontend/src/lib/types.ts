@@ -42,6 +42,12 @@ export interface ReviewDetail extends Omit<Review, "id" | "created_at"> {
   created_at?: string;
   code: string;
   files: ReviewFile[];
+  context?: {
+    indexed: number;
+    expanded: number;
+    omitted: number;
+    references: { path: string; line: number; reason: string }[];
+  } | null;
 }
 
 export interface ReviewStats {

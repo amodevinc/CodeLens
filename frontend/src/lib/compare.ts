@@ -30,6 +30,6 @@ export function compareReviews(before: ReviewDetail, after: ReviewDetail) {
     gone: remaining.length,
     recurring: after.issues.length - added.length,
     added,
-    changedEngine: before.source !== after.source,
+    changedEngine: before.source !== after.source || Boolean(before.context) !== Boolean(after.context),
   };
 }

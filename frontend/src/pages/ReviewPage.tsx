@@ -9,6 +9,7 @@ import {
   Copy,
   Files,
   GitPullRequest,
+  FolderGit2,
   ListFilter,
   PencilLine,
   ScanLine,
@@ -206,6 +207,32 @@ function Workspace({ review }: { review: ReviewDetail }) {
       )}
       {/unavailable|checks cover|could not run|Showing the first/.test(review.summary) && (
         <p className="notice">{review.summary}</p>
+      )}
+      {review.context && (
+        <details className="panel coverage" open>
+          <summary>
+            <FolderGit2 />
+            Repository context{" "}
+            <span>
+              {review.context.indexed} {review.context.indexed === 1 ? "file" : "files"} indexed ·{" "}
+              {review.context.expanded} changed {review.context.expanded === 1 ? "file" : "files"}{" "}
+              reconstructed
+            </span>
+          </summary>
+          <ul>
+            {review.context.references.map((ref) => (
+              <li key={ref.path}>
+                <span>{ref.reason}</span>
+                <code>
+                  {ref.path}:{ref.line}
+                </code>
+              </li>
+            ))}
+            {!review.context.references.length && (
+              <li>No related locations found. Check that the selected root matches the patch paths.</li>
+            )}
+          </ul>
+        </details>
       )}
       <div className="workbench">
         <div className="file-stack">

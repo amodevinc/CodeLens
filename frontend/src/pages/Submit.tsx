@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, FileCode2, Play, Upload } from "lucide-react";
+import { ArrowLeft, FileCode2, FolderGit2, Play, Upload, X } from "lucide-react";
 import { isAxiosError } from "axios";
+import { sourceFolder } from "../lib/repository";
 import { compareReviews } from "../lib/compare";
 import { api } from "../lib/api";
 import type { ReviewDetail } from "../lib/types";
@@ -28,6 +29,9 @@ export function Submit({ original, initialCode, onCancel }: Draft) {
   const [useAI, setUseAI] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [folder, setFolder] = useState<Awaited<ReturnType<typeof sourceFolder>>>();
+  const folderPicker = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -62,13 +66,32 @@ export function Submit({ original, initialCode, onCancel }: Draft) {
     }
   }
 
+  async function attach(files: File[]) {
+    if (!files.length) return;
+    setError("");
+    setReading(true);
+    setFolder(undefined);
+    try {
+      setFolder(await sourceFolder(files));
+    } catch {
+      setError("Choose a repository containing Python, JavaScript or TypeScript files.");
+    } finally {
+      setReading(false);
+    }
+  }
+
   async function run(event: FormEvent) {
     event.preventDefault();
-    if (busy || !code.trim() || code.length > limit) return;
+    if (busy || reading || !code.trim() || code.length > limit) return;
     setError("");
     setBusy(true);
     try {
-      const { data } = await api.post<ReviewDetail>("/reviews", { code, language, use_ai: useAI });
+      const { data } = await api.post<ReviewDetail>("/reviews", {
+        code,
+        language,
+        use_ai: useAI,
+        repository_files: language === "diff" ? folder?.sources : undefined,
+      });
       navigate("/reviews/" + data.id, {
         state: original ? { comparison: compareReviews(original, data) } : null,
       });
@@ -114,6 +137,7 @@ export function Submit({ original, initialCode, onCancel }: Draft) {
               type="file"
               hidden
               ref={input}
+              aria-label="Patch or source file"
               accept=".diff,.patch,.py,.ts,.js"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -154,6 +178,67 @@ export function Submit({ original, initialCode, onCancel }: Draft) {
             </span>
           </div>
         </section>
+        {language === "diff" && (
+          <section className="attachment">
+            <input
+              type="file"
+              hidden
+              multiple
+              aria-label="Repository folder"
+              ref={(node) => {
+                folderPicker.current = node;
+                node?.setAttribute("webkitdirectory", "");
+              }}
+              onChange={(e) => {
+                void attach(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
+            />
+            <div>
+              <strong>
+                <FolderGit2 />
+                {folder ? folder.name : "Repository context"}
+              </strong>
+              {folder ? (
+                <p>
+                  {folder.count} source files selected · {folder.skipped} excluded. These files go to the
+                  server for this review only.
+                </p>
+              ) : (
+                <p>
+                  {original?.context
+                    ? "Reattach the folder to include repository context again."
+                    : "Optional. Choose the project root to check related definitions, callers and tests."}
+                </p>
+              )}
+              {folder && (
+                <details>
+                  <summary>Review selected files</summary>
+                  <ul>
+                    {Object.keys(folder.sources).map((path) => (
+                      <li key={path}>{path}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+            {folder ? (
+              <button type="button" className="button" disabled={busy} onClick={() => setFolder(undefined)}>
+                <X />
+                Remove
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="button"
+                disabled={busy || reading}
+                onClick={() => folderPicker.current?.click()}
+              >
+                {reading ? "Reading…" : "Attach folder"}
+              </button>
+            )}
+          </section>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -174,12 +259,15 @@ export function Submit({ original, initialCode, onCancel }: Draft) {
             )}
             <p className="sub">
               {useAI
-                ? "Code will be sent to OpenAI and saved in your history."
-                : "Local checks only. Submissions are saved in your history."}{" "}
+                ? "The change and relevant excerpts go to OpenAI. Your history stores the change and reference locations."
+                : "Local checks only. Your history stores the change and reference locations."}{" "}
               Remove secrets first.
             </p>
           </div>
-          <button className="button primary" disabled={busy || !code.trim() || code.length > limit}>
+          <button
+            className="button primary"
+            disabled={busy || reading || !code.trim() || code.length > limit}
+          >
             <Play />
             {busy ? "Reviewing…" : "Run review"}
           </button>

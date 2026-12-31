@@ -1,0 +1,37 @@
+name: CodeLens PR review
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: codelens-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      # Keep the trusted default checkout. PR contents arrive only through the Files API.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          submodules: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.11"
+      - name: Install trusted reviewer
+        run: "python -m pip install --only-binary=:all: -r backend/requirements.txt"
+      - name: Review changes
+        working-directory: backend
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OPENAI_API_KEY: ${{ vars.CODELENS_AI == 'true' && github.event.pull_request.head.repo.id == github.event.repository.id && github.actor != 'dependabot[bot]' && secrets.OPENAI_API_KEY || '' }}
+        run: python -m app.github_review
