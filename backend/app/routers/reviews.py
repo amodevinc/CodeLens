@@ -1,29 +1,43 @@
 import json
 from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
 
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException
 
-from app import models, schemas, auth, ai_review
-from app.database import get_db
+from app import ai_review, auth, models, schemas
+from app.changes import InvalidChange, normalize, parse_change
+from app.database import Database
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
 
 
-@router.post("", response_model=schemas.ReviewOut, status_code=201)
+@router.get("/example", response_model=schemas.ReviewExample)
+@lru_cache(maxsize=1)
+def example():
+    code = Path(__file__).parents[1].joinpath("example.diff").read_text()
+    result = ai_review.review_code(code, "diff", use_ai=False)
+    return schemas.ReviewExample(code=code, language="diff", **vars(result))
+
+
+@router.post("", response_model=schemas.ReviewDetail, status_code=201)
 def create_review(
     payload: schemas.ReviewCreate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth.get_current_user),
+    db: Database,
+    current_user: auth.CurrentUser,
 ):
-    result = ai_review.review_code(payload.code, payload.language)
+    code = normalize(payload.code)
+    try:
+        result = ai_review.review_code(code, payload.language, payload.use_ai)
+    except InvalidChange as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     review = models.Review(
         user_id=current_user.id,
         language=payload.language,
-        code=payload.code,
+        code=code,
         summary=result.summary,
-        issues_json=json.dumps(result.issues),
+        issues_json=json.dumps([issue.model_dump() for issue in result.issues]),
         score=result.score,
         source=result.source,
     )
@@ -31,29 +45,34 @@ def create_review(
     db.commit()
     db.refresh(review)
 
-    return _to_review_out(review)
+    return schemas.ReviewDetail(**_to_review_out(review).model_dump(), code=code, files=result.files)
 
 
 @router.get("", response_model=list[schemas.ReviewOut])
 def list_reviews(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth.get_current_user),
+    db: Database,
+    current_user: auth.CurrentUser,
 ):
     reviews = (
         db.query(models.Review)
         .filter(models.Review.user_id == current_user.id)
-        .order_by(models.Review.created_at.desc())
+        .order_by(models.Review.created_at.desc(), models.Review.id.desc())
         .all()
     )
-    return [_to_review_out(r) for r in reviews]
+    return [_to_review_out(r, include_edits=False) for r in reviews]
 
 
 @router.get("/stats", response_model=schemas.ReviewStats)
 def review_stats(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth.get_current_user),
+    db: Database,
+    current_user: auth.CurrentUser,
 ):
-    reviews = db.query(models.Review).filter(models.Review.user_id == current_user.id).all()
+    reviews = (
+        db.query(models.Review)
+        .filter(models.Review.user_id == current_user.id)
+        .order_by(models.Review.created_at, models.Review.id)
+        .all()
+    )
 
     by_category: dict[str, int] = defaultdict(int)
     by_severity: dict[str, int] = defaultdict(int)
@@ -77,12 +96,34 @@ def review_stats(
     )
 
 
-def _to_review_out(review: models.Review) -> schemas.ReviewOut:
+@router.get("/{review_id}", response_model=schemas.ReviewDetail)
+def get_review(
+    review_id: int,
+    db: Database,
+    current_user: auth.CurrentUser,
+):
+    review = db.query(models.Review).filter_by(id=review_id, user_id=current_user.id).first()
+    if review is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+    code = normalize(review.code)
+    try:
+        files = parse_change(code, review.language)
+    except InvalidChange:
+        # Legacy reviews could contain blank or otherwise unconstrained text.
+        files = []
+    return schemas.ReviewDetail(**_to_review_out(review).model_dump(), code=code, files=files)
+
+
+def _to_review_out(review: models.Review, include_edits=True) -> schemas.ReviewOut:
+    issues = json.loads(review.issues_json)
+    if not include_edits:
+        for issue in issues:
+            issue.pop("replacement", None)
     return schemas.ReviewOut(
         id=review.id,
         language=review.language,
         summary=review.summary,
-        issues=json.loads(review.issues_json),
+        issues=issues,
         score=review.score,
         source=review.source,
         created_at=review.created_at,

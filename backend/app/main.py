@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -10,12 +12,12 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title="CodeLens API",
     description="AI-powered code review service -- FastAPI + JWT auth + pluggable LLM/rule-based review engine.",
-    version="1.0.0",
+    version="2.0.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -27,4 +29,4 @@ app.include_router(reviews_router.router)
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "ai_available": bool(os.getenv("OPENAI_API_KEY"))}

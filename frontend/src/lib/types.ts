@@ -1,8 +1,16 @@
+export type Severity = "low" | "medium" | "high";
+
 export interface Issue {
   category: string;
-  severity: "low" | "medium" | "high";
+  severity: Severity;
   line: number | null;
   message: string;
+  path: string | null;
+  position: number | null;
+  title: string | null;
+  suggestion: string | null;
+  replacement: string | null;
+  rule: string | null;
 }
 
 export interface Review {
@@ -13,6 +21,27 @@ export interface Review {
   score: number;
   source: "openai" | "rule_based";
   created_at: string;
+}
+
+export interface SourceLine {
+  position: number;
+  new: number | null;
+  old: number | null;
+  kind: "added" | "removed" | "source" | "context";
+  text: string;
+}
+
+export interface ReviewFile {
+  path: string;
+  language: string;
+  hunks: SourceLine[][];
+}
+
+export interface ReviewDetail extends Omit<Review, "id" | "created_at"> {
+  id?: number;
+  created_at?: string;
+  code: string;
+  files: ReviewFile[];
 }
 
 export interface ReviewStats {

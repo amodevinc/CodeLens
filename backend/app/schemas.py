@@ -1,5 +1,8 @@
 from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from app.changes import MAX_SIZE, File
 
 
 class UserCreate(BaseModel):
@@ -21,8 +24,9 @@ class Token(BaseModel):
 
 
 class ReviewCreate(BaseModel):
-    code: str = Field(min_length=1, max_length=20000)
-    language: str = "python"
+    code: str = Field(min_length=1, max_length=MAX_SIZE)
+    language: str = Field(default="python", min_length=1, max_length=50)
+    use_ai: bool = True
 
 
 class Issue(BaseModel):
@@ -30,18 +34,35 @@ class Issue(BaseModel):
     severity: str  # "low" | "medium" | "high"
     line: int | None = None
     message: str
+    path: str | None = None
+    position: int | None = None
+    title: str | None = None
+    suggestion: str | None = None
+    replacement: str | None = None
+    rule: str | None = None
 
 
-class ReviewOut(BaseModel):
-    id: int
+class ReviewContent(BaseModel):
     language: str
     summary: str
     issues: list[Issue]
     score: float
     source: str
+
+
+class ReviewOut(ReviewContent):
+    id: int
     created_at: datetime
 
-    model_config = ConfigDict(from_attributes=True)
+
+class ReviewExample(ReviewContent):
+    code: str
+    files: list[File]
+
+
+class ReviewDetail(ReviewOut):
+    code: str
+    files: list[File]
 
 
 class ReviewStats(BaseModel):

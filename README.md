@@ -1,137 +1,79 @@
 # CodeLens
 
-A full-stack AI code review platform: paste a code snippet, get back a structured review — issue categories, severity, line numbers, and a 0-100 score — with the results tracked over time on a dashboard.
+Review a Git diff before pushing, or check a Python, JavaScript or TypeScript snippet. CodeLens links each finding to the affected line, explains the risk and suggests a change. Try the two-file example without an account or an API key.
 
-Built as a portfolio piece to demonstrate end-to-end ownership of a production-shaped system: backend API design, auth, a real database layer, a tested AI integration with a graceful fallback, a typed React frontend, and CI.
+## Run locally
 
-## Why it's built this way
+Use Python 3.11 and Node 24. From the project root, start the API in one terminal.
 
-The review engine calls the OpenAI API when `OPENAI_API_KEY` is set, but falls back to a deterministic rule-based static analyzer when it isn't. That means:
-
-- Anyone can clone this and run it with zero secrets and zero cost — the demo always works.
-- The AI integration is decoupled behind one function (`review_code`) so swapping models or adding a second provider is a one-file change.
-- The fallback path is itself real, tested code (bare-except detection, hardcoded-secret detection, line-length checks, etc.) — not a stub.
-
-## Architecture
-
-```mermaid
-flowchart LR
-    subgraph Frontend [React + TypeScript]
-        A[Login / Register] --> B[Submit Code]
-        B --> C[Dashboard]
-    end
-
-    subgraph Backend [FastAPI]
-        D[/auth — JWT/]
-        E[/reviews — CRUD/]
-        F[AI Review Engine]
-    end
-
-    subgraph Data
-        G[(SQLite / Postgres)]
-    end
-
-    subgraph AI
-        H[OpenAI API]
-        I[Rule-based fallback]
-    end
-
-    B -- POST /reviews --> E
-    C -- GET /reviews, /reviews/stats --> E
-    A -- POST /auth/login, /auth/register --> D
-    E --> F
-    F -- if OPENAI_API_KEY set --> H
-    F -- otherwise --> I
-    D --> G
-    E --> G
-```
-
-## Tech stack
-
-**Backend:** Python, FastAPI, SQLAlchemy, JWT auth (PyJWT), pytest, Docker
-**Frontend:** React, TypeScript, Vite, Tailwind CSS, React Router, Recharts, Axios
-**AI:** OpenAI API with a rule-based static-analysis fallback
-**CI:** GitHub Actions (backend tests + frontend build on every push)
-
-## Project structure
-
-```
-codelens/
-├── backend/
-│   ├── app/
-│   │   ├── main.py          # FastAPI app, CORS, router registration
-│   │   ├── models.py        # SQLAlchemy models (User, Review)
-│   │   ├── schemas.py       # Pydantic request/response schemas
-│   │   ├── auth.py          # Password hashing (PBKDF2) + JWT
-│   │   ├── ai_review.py     # Review engine: OpenAI + rule-based fallback
-│   │   └── routers/
-│   │       ├── auth.py      # /auth/register, /auth/login, /auth/me
-│   │       └── reviews.py   # /reviews (CRUD) + /reviews/stats
-│   ├── tests/                # pytest suite, 9 tests covering auth + reviews
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── pages/            # Login, Register, Submit, Dashboard
-│   │   ├── components/       # Nav, ProtectedRoute
-│   │   ├── context/          # AuthContext (JWT session state)
-│   │   └── lib/               # api client, types, formatting helpers
-│   └── package.json
-└── .github/workflows/ci.yml
-```
-
-## Running locally
-
-**Backend**
-
-```bash
+```sh
 cd backend
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # optionally add OPENAI_API_KEY
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-API docs at `http://localhost:8000/docs` (FastAPI's auto-generated Swagger UI).
+Start the web app in another terminal.
 
-**Frontend**
-
-```bash
+```sh
 cd frontend
-npm install
-cp .env.example .env
+npm ci
 npm run dev
 ```
 
-App at `http://localhost:5173`.
+Open [CodeLens](http://localhost:5173) or the [API docs](http://localhost:8000/docs). The web app defaults to http://localhost:8000. Set `VITE_API_URL` in `frontend/.env` to use another API.
 
-**Tests**
+1. Select a finding in the example to jump to the line. Select a gutter marker to return to the explanation.
+2. Register to save reviews. Paste the output of `git diff`, open a patch file, or switch the input format to a snippet.
+3. Choose **Apply to draft** for a proposed one-line replacement, or **Edit & rerun** for manual changes. Inspect edits before submitting. Changes stay in the draft until you run the review. CodeLens never writes to the repository being reviewed.
+4. Compare the result with the prior run. The comparison matches findings by path, rule, category, title and trimmed source line, counting duplicate occurrences separately. An edited line can stop matching even if the underlying problem remains. The comparison appears immediately after a rerun. Each saved version remains available in **History**.
 
-```bash
-cd backend
-pytest -q
-# 9 passed
+## Review from your terminal
+
+Use the virtual environment above. Run these from the backend directory. The CLI reads standard input and needs no web server, database or account.
+
+```sh
+.venv/bin/python -m app.cli < app/example.diff
+git diff --cached | .venv/bin/python -m app.cli --fail-on high
+.venv/bin/python -m app.cli --language python --json < app/main.py
 ```
 
-## API overview
+To run against another repository, keep the working directory here and use `git -C /path/to/repo diff`. Exit status 0 means analysis completed below the requested threshold, 1 means a finding met the threshold, and 2 means invalid input or failed analysis. Inspect the summary for coverage warnings, especially with mixed languages. The CLI does not save a review.
 
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| POST | `/auth/register` | — | Create an account |
-| POST | `/auth/login` | — | Get a JWT access token |
-| GET | `/auth/me` | ✓ | Current user |
-| POST | `/reviews` | ✓ | Submit code, get an AI/rule-based review |
-| GET | `/reviews` | ✓ | List your review history |
-| GET | `/reviews/stats` | ✓ | Aggregate stats for the dashboard |
+## Analysis and limits
 
-## Deployment notes
+- The server parses unified diffs with unidiff. Only nonblank additions are eligible for findings. Context and deletions inform analysis. Binary changes, pure deletions and renames without new text have no eligible lines. Inputs are limited to 100,000 characters, 5,000 lines, 30 files and 80 hunks. Split larger patches.
+- Local analysis uses isolated Ruff checks and tokenization for Python, and tree-sitter parsing with targeted JavaScript and TypeScript rules. It can spot mutable defaults, broad exception handlers, invalid NaN comparisons and asynchronous callbacks passed to forEach. Partial hunks can lack context. The analyzer never executes submitted code or reads paths in a patch.
+- Optional AI review sees the supplied files and hunks together. It uses the OpenAI Responses API with Structured Outputs. A finding must cite an eligible input row and reproduce its text. The server supplies the file and target line, removes duplicate model findings at a location within a category and rejects multiline replacements. Matching the source verifies location only. Review suggestions manually and run your own tests.
+- The score starts at 100 and subtracts 12, 6 or 2 per high, medium or low finding, with a floor of zero. Results are capped at 100 findings. A high score cannot establish correctness. Unsupported files in mixed diffs get a coverage notice. An entirely unsupported change needs AI review or a supported input.
+- CodeLens has no access to unseen repository files, CI results or live pull requests. It does not publish comments, apply changes to disk or run tests on submitted code.
 
-- Backend ships with a `Dockerfile`; swap `DATABASE_URL` to a real Postgres instance for production (SQLAlchemy makes this a one-line change).
-- Frontend is a static Vite build (`npm run build` → `dist/`) — deployable to Vercel/Netlify/S+CloudFront.
-- CI runs the backend test suite and the frontend production build on every push to `main`.
+## Configuration and privacy
 
-## Roadmap
+The default database is `backend/codelens.db`. Saved reviews include submitted text. Remove secrets and sensitive data before submitting. The list endpoint omits full code and replacement lines. Only the submitting account can reopen a saved review. Existing rows use the original schema.
 
-- [ ] Streaming review results over WebSocket instead of a single blocking POST
-- [ ] Support for reviewing full PR diffs, not just snippets
-- [ ] Postgres migration via Alembic
+For optional settings, copy `backend/.env.example` to `backend/.env` and run `uvicorn app.main:app --env-file .env` from the backend directory. Use a stable random `SECRET_KEY` for persistent sessions and across workers. When it is blank the API generates a process-local key and previous tokens expire on restart.
+
+The web form defaults to local checks. With `OPENAI_API_KEY` configured, selecting **Include OpenAI review** sends the change and local finding locations to OpenAI. The CLI requires `--ai` and an exported key. The API retains its original automatic behavior when the request omits `use_ai`. Send `"use_ai": false` for local analysis only. The default model is `gpt-5.4-mini`, configurable through `OPENAI_MODEL`. Requests set `store=False`. Model errors leave local findings visible with a warning. No key is needed for tests.
+
+## API
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/health` | Public | API availability and AI configuration |
+| GET | `/reviews/example` | Public | Fixed, unsaved local example |
+| POST | `/auth/register`, `/auth/login` | Public | Create an account or obtain a bearer token |
+| GET | `/auth/me` | Signed in | Current user |
+| POST | `/reviews` | Signed in | Review and save `code`, `language` and optional `use_ai` preference for this request |
+| GET | `/reviews` | Signed in | History, newest first |
+| GET | `/reviews/{id}` | Owner | Reopen a saved review with source and line mapping |
+| GET | `/reviews/stats` | Signed in | Counts and score timeline |
+
+## Verify
+
+Run `make verify` from the project root after setup. It runs Ruff, pytest, frontend lint, the rerun comparison tests and a production build. The SDK tests use a mock HTTP transport. GitHub Actions runs these checks on pushes and pull requests targeting main or master.
+
+## Design references
+
+[GitHub Copilot code review](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/code-review) uses project context and suggests fixes. [Claude Code Review](https://code.claude.com/docs/en/code-review) verifies findings and posts severity-ranked comments. [Cursor’s June 2026 Bugbot update](https://cursor.com/blog/bugbot-updates-june-2026) describes pre-push and incremental reviews. CodeLens brings the review and correction workflow to supplied patches, with a local option for each supported language.

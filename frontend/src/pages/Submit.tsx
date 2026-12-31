@@ -1,113 +1,190 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeft, FileCode2, Play, Upload } from "lucide-react";
+import { isAxiosError } from "axios";
+import { compareReviews } from "../lib/compare";
 import { api } from "../lib/api";
-import type { Review } from "../lib/types";
-import { severityColor, scoreColor } from "../lib/format";
+import type { ReviewDetail } from "../lib/types";
 
-const SAMPLE_CODE = `def process(items):
-    try:
-        for item in items:
-            print(item)
-            result = eval(item.expr)
-    except:
-        pass
-    return result
-`;
+const formats = {
+  diff: "Unified diff",
+  python: "Python",
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+};
+const limit = 100_000;
 
-export function Submit() {
-  const [code, setCode] = useState(SAMPLE_CODE);
-  const [language, setLanguage] = useState("python");
-  const [result, setResult] = useState<Review | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+interface Draft {
+  original?: ReviewDetail;
+  initialCode?: string;
+  onCancel?: () => void;
+}
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    setResult(null);
+export function Submit({ original, initialCode, onCancel }: Draft) {
+  const navigate = useNavigate();
+  const [code, setCode] = useState(initialCode ?? "");
+  const [language, setLanguage] = useState(original?.language ?? "diff");
+  const [aiAvailable, setAvailable] = useState(false);
+  const [useAI, setUseAI] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api
+      .get("/health")
+      .then(({ data }) => setAvailable(data.ai_available))
+      .catch(() => setAvailable(false));
+  }, []);
+
+  async function upload(file: File) {
+    if (file.size > 4 * limit) {
+      setError("The file is too large. Choose a smaller change.");
+      return;
+    }
     try {
-      const { data } = await api.post<Review>("/reviews", { code, language });
-      setResult(data);
+      const text = await file.text();
+      if (text.includes("\0")) throw Error();
+      const extension = file.name.split(".").pop()?.toLowerCase();
+      setLanguage(
+        extension === "py"
+          ? "python"
+          : extension === "js"
+            ? "javascript"
+            : extension === "ts"
+              ? "typescript"
+              : "diff",
+      );
+      setCode(text.replace(/\r\n?/g, "\n"));
+      setError("");
     } catch {
-      setError("Review failed. Is the backend running?");
+      setError("Choose a text patch or source file.");
+    }
+  }
+
+  async function run(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !code.trim() || code.length > limit) return;
+    setError("");
+    setBusy(true);
+    try {
+      const { data } = await api.post<ReviewDetail>("/reviews", { code, language, use_ai: useAI });
+      navigate("/reviews/" + data.id, {
+        state: original ? { comparison: compareReviews(original, data) } : null,
+      });
+    } catch (e) {
+      const detail = isAxiosError(e) && e.response?.data?.detail;
+      setError(typeof detail === "string" ? detail : "Review failed. Check your connection and try again.");
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-10">
-      <h1 className="mb-1 text-2xl font-semibold text-slate-900">New Review</h1>
-      <p className="mb-6 text-sm text-slate-500">
-        Paste code below. Uses the OpenAI reviewer if <code className="rounded bg-slate-100 px-1">OPENAI_API_KEY</code> is
-        set on the backend, otherwise falls back to the built-in static analyzer.
+    <main className="frame composer">
+      {onCancel && (
+        <button className="plain back" onClick={onCancel} disabled={busy}>
+          <ArrowLeft />
+          Back to review
+        </button>
+      )}
+      <h1>{original ? "Edit and review again" : "New review"}</h1>
+      <p className="sub">
+        {original
+          ? "Your edits will be saved as a separate review."
+          : "Paste a unified diff or a code snippet, or open a local file."}
       </p>
-
-      <form onSubmit={handleSubmit} className="grid gap-6 md:grid-cols-2">
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <label className="text-sm font-medium text-slate-700">Code</label>
+      <form onSubmit={run}>
+        <section className="panel">
+          <div className="file-head">
+            <FileCode2 />
             <select
+              disabled={busy}
               value={language}
+              aria-label="Input format"
               onChange={(e) => setLanguage(e.target.value)}
-              className="rounded-md border border-slate-300 px-2 py-1 text-sm"
             >
-              <option value="python">Python</option>
-              <option value="javascript">JavaScript</option>
-              <option value="typescript">TypeScript</option>
+              {Object.entries(formats).map(([id, text]) => (
+                <option key={id} value={id}>
+                  {text}
+                </option>
+              ))}
             </select>
+            <input
+              type="file"
+              hidden
+              ref={input}
+              accept=".diff,.patch,.py,.ts,.js"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void upload(file);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              className="plain ml-auto"
+              onClick={() => input.current?.click()}
+              disabled={busy}
+            >
+              <Upload />
+              Open file
+            </button>
           </div>
           <textarea
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            rows={16}
+            aria-label="Code to review"
             spellCheck={false}
-            className="w-full rounded-md border border-slate-300 bg-slate-900 p-4 font-mono text-sm text-slate-100 focus:border-slate-500 focus:outline-none"
+            autoCapitalize="off"
+            autoCorrect="off"
+            rows={17}
+            disabled={busy}
+            value={code}
+            onChange={(e) => {
+              setCode(e.target.value);
+              if (/^(diff --git |--- .+\n\+\+\+ )/.test(e.target.value)) setLanguage("diff");
+            }}
+            placeholder={language === "diff" ? "Paste the output of git diff here…" : "Paste your code here…"}
           />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="mt-3 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-          >
-            {submitting ? "Reviewing..." : "Run Review"}
+          <div className="editor-foot">
+            <button type="button" disabled={busy || !code} className="plain" onClick={() => setCode("")}>
+              Clear
+            </button>
+            <span className={code.length > limit ? "danger" : ""}>
+              {code.length.toLocaleString()} / 100,000
+            </span>
+          </div>
+        </section>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="submit-actions">
+          <div>
+            {aiAvailable && (
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={useAI}
+                  onChange={(e) => setUseAI(e.target.checked)}
+                />{" "}
+                Include OpenAI review
+              </label>
+            )}
+            <p className="sub">
+              {useAI
+                ? "Code will be sent to OpenAI and saved in your history."
+                : "Local checks only. Submissions are saved in your history."}{" "}
+              Remove secrets first.
+            </p>
+          </div>
+          <button className="button primary" disabled={busy || !code.trim() || code.length > limit}>
+            <Play />
+            {busy ? "Reviewing…" : "Run review"}
           </button>
-          {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
-        </div>
-
-        <div>
-          <label className="mb-2 block text-sm font-medium text-slate-700">Result</label>
-          {!result && (
-            <div className="flex h-64 items-center justify-center rounded-md border border-dashed border-slate-300 text-sm text-slate-400">
-              Submit code to see the review
-            </div>
-          )}
-          {result && (
-            <div className="rounded-md border border-slate-200 bg-white p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <span className={`text-3xl font-bold ${scoreColor(result.score)}`}>{result.score}</span>
-                <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-500">
-                  {result.source === "openai" ? "LLM review" : "Static analysis"}
-                </span>
-              </div>
-              <p className="mb-4 text-sm text-slate-700">{result.summary}</p>
-              <div className="space-y-2">
-                {result.issues.length === 0 && (
-                  <p className="text-sm text-emerald-600">No issues found.</p>
-                )}
-                {result.issues.map((issue, i) => (
-                  <div key={i} className={`rounded-md border px-3 py-2 text-sm ${severityColor(issue.severity)}`}>
-                    <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide">
-                      <span>{issue.category}</span>
-                      <span>{issue.severity}{issue.line ? ` · line ${issue.line}` : ""}</span>
-                    </div>
-                    <p className="mt-1">{issue.message}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </form>
-    </div>
+    </main>
   );
 }
