@@ -115,7 +115,7 @@ export function Submit({ original, initialCode, onCancel }: Draft) {
       <p className="sub">
         {original
           ? "Your edits will be saved as a separate review."
-          : "Paste a unified diff or a code snippet, or open a local file."}
+          : "Paste a unified diff or a code snippet, or open a local file. Reviews are saved. Leave out private code and secrets."}
       </p>
       <form onSubmit={run}>
         <section className="panel">
@@ -173,6 +173,21 @@ export function Submit({ original, initialCode, onCancel }: Draft) {
             <button type="button" disabled={busy || !code} className="plain" onClick={() => setCode("")}>
               Clear
             </button>
+            {!original && !code && (
+              <button
+                type="button"
+                disabled={busy || reading}
+                className="plain"
+                onClick={() => {
+                  setLanguage("python");
+                  setCode("try:\n    seats = int(raw)\nexcept:\n    seats = 0");
+                  setError("");
+                  setFolder(undefined);
+                }}
+              >
+                Load example
+              </button>
+            )}
             <span className={code.length > limit ? "danger" : ""}>
               {code.length.toLocaleString()} / 100,000
             </span>

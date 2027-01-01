@@ -1,6 +1,63 @@
 # CodeLens
 
-Review a Git diff locally or automatically on a GitHub pull request. CodeLens can trace definitions, references and tests across Python, JavaScript and TypeScript code. CodeLens links each finding to the affected line, explains the risk and suggests a change. Try the two-file example without an account or an API key.
+CodeLens reviews Git diffs and code snippets. **Local checks run on every review.** An optional LLM can add findings, but a clean model reply can’t erase a bug the local reviewer caught.
+
+<a href="#replay-the-review">
+  <picture>
+    <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/amodevinc/CodeLens/main/docs/review-mobile.svg">
+    <img src="docs/review.svg" width="100%" alt="CodeLens rejects an empty simulated model response. Static checks catch a bare except on line 3 of snippet.py and score the snippet 88 out of 100.">
+  </picture>
+</a>
+
+[Replay six cases](#replay-the-review) · [Run the app](#run-locally) · [Review a pull request](#automatic-github-reviews) · [Inspect the tests](backend/tests/test_model_reviews.py)
+
+## The bug that passed as a review
+
+I gave the [original reviewer](https://github.com/amodevinc/CodeLens/blob/4ccb28dac3b31666f92af3602d2a4eec3d18b03c/backend/app/ai_review.py#L137-L156) a simulated reply of `{}`. Its parser filled in the missing fields. A blank review appeared to have zero findings.
+
+```diff
+- Original   0 findings    blank model review
++ Current    1 finding     line 3 · bare except
+```
+
+That line can swallow an operator’s attempt to interrupt the program. Catching `ValueError` handles invalid text while letting an interrupt through. The [current reviewer](backend/app/ai_review.py) runs local checks first, validates the model response and checks each proposed finding against the actual source line.
+
+## Replay the review
+
+[Open the offline replay file](frontend/public/replay.html), choose **Download raw file** in GitHub and open the saved HTML in a browser. No login or API key needed. Compare **Clean review** with **Missed bug**.
+
+| Simulated reply | What CodeLens kept | Score |
+| --- | --- | ---: |
+| Empty object · `{}` | Local finding on line 3 | 88 |
+| Broken JSON · `{` | Local finding on line 3 | 88 |
+| Timeout | Local finding on line 3 | 88 |
+| Valid finding on corrected code | Model flags the zero-seat default on line 4 | 94 |
+| Clean review on corrected code | No findings | 100 |
+| Same clean review on original code | **Local rule E722 still catches line 3** | 88 |
+
+<details>
+<summary><strong>Why does the same model reply produce two scores?</strong></summary>
+
+The model returned `{"findings":[]}` both times. Only the handler changed.
+
+```diff
+- except ValueError:
++ except:
+```
+
+The second version triggers a high-severity local finding. CodeLens deducts 12 points, even though the model found nothing. It calculates the score itself. These six cases test review behavior. They do not measure model accuracy.
+
+</details>
+
+After [installing the backend](#run-locally), run the [replay](backend/replay.py) from the project root. A mock HTTP transport supplies responses to the installed SDK. The real parser, source checks and scoring logic run locally. The tests compare every saved browser result with a fresh run.
+
+```sh
+backend/.venv/bin/python backend/replay.py
+```
+
+## Review a change
+
+Try the two-file example without an account or an API key. CodeLens traces definitions, references and tests across Python, JavaScript and TypeScript, links each finding to the affected line and suggests a change. To reproduce the replay’s first finding in the editor, sign in, choose **New review → Load example** and run local checks. Change `except:` to `except ValueError:` and rerun to see the score rise from 88 to 100.
 
 ## Run locally
 
@@ -80,6 +137,8 @@ For optional settings, copy `backend/.env.example` to `backend/.env` and run `uv
 
 The web form defaults to local checks. With `OPENAI_API_KEY` configured, selecting **Include OpenAI review** sends the change and local finding locations to OpenAI. The CLI requires `--ai` and an exported key. For requests with attached files, `use_ai` must be explicitly true to send context to the model. Without a snapshot, omitting `use_ai` retains the original automatic behavior. Send `"use_ai": false` for local analysis only. The default model is `gpt-5.4-mini`, configurable through `OPENAI_MODEL`. Requests set `store=False`. Model errors leave local findings visible with a warning. No key is needed for tests.
 
+When a model call fails, the submission response includes a `fallback_reason` and the saved summary explains what happened. Explicitly asking for AI without a configured key returns `no_key`. Intentional local reviews omit the reason. To use a different browser origin during local development, set `FRONTEND_ORIGIN` on the API server.
+
 ## API
 
 | Method | Path | Access | Purpose |
@@ -96,6 +155,8 @@ The web form defaults to local checks. With `OPENAI_API_KEY` configured, selecti
 ## Verify
 
 Run `make verify` from the project root after setup. It runs Ruff, pytest, frontend lint, the frontend comparison and folder filtering tests and a production build. The SDK tests use a mock HTTP transport. GitHub Actions runs these checks on pushes and pull requests targeting main or master.
+
+After changing review behavior, inspect `backend/.venv/bin/python backend/replay.py --json`. Refresh the offline example with `backend/.venv/bin/python backend/replay.py --update` and run the checks again.
 
 ## Design references
 

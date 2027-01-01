@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="924" height="388" viewBox="0 0 924 388" role="img" aria-labelledby="title desc">
+<title id="title">CodeLens · Empty object replay</title>
+<desc id="desc">The simulated reply contains no fields. The static reviewer catches the bare except on line 3 of snippet.py and scores it 88 out of 100.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-size:18px;fill:#edf1eb}
+.mono,.code,.num,.small{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+.mono{font-size:17px}.code{font-size:21px}.num{font-size:15px;fill:#97a49c}.small{font-size:15px}
+.dim{fill:#b7c0ba}.amber{fill:#ffb77a}.green{fill:#cefa75}.step{font-size:19px;font-weight:600}
+.title{font-size:28px;font-weight:600;letter-spacing:-.85px}.body{font-size:18px;fill:#cad0cb}
+@media(prefers-reduced-motion:no-preference){
+  .signal{stroke-dasharray:14 220;animation:send 4.8s ease-in-out infinite}
+  .second{animation-delay:1s}
+  .mark{animation:mark 4.8s ease-in-out infinite}
+  @keyframes send{0%{stroke-dashoffset:16;opacity:0}5%{opacity:1}26%,100%{stroke-dashoffset:-120;opacity:0}}
+  @keyframes mark{0%,39%,88%,100%{opacity:.7}46%,68%{opacity:1}}
+}
+</style>
+<rect width="924" height="388" rx="15" fill="#101311"/>
+<g transform="translate(30 21)">
+<rect width="36" height="36" rx="9" fill="#cefa75"/>
+<g transform="translate(18 18) rotate(34)" stroke="#131815" stroke-width="2" fill="none">
+  <ellipse cx="-5" rx="5.6" ry="12"/><ellipse rx="5.6" ry="12"/><ellipse cx="5" rx="5.6" ry="12"/>
+</g>
+<text x="47" y="26" class="title">CodeLens</text>
+</g>
+<text x="740" y="45" class="small dim">Simulated reply</text>
+<path d="M32 76L892 76" stroke="#363c38"/>
+<g transform="translate(0 116)">
+<circle cx="43" r="6" fill="#c5afff"/><text x="61" y="6" class="step">Model reply  {}</text><circle cx="353" r="6" fill="#ffb77a"/><text x="371" y="6" class="step">Missing fields</text><circle cx="660" r="6" fill="#cefa75"/><text x="678" y="6" class="step">Static checks</text>
+<path d="M214 0H304m-6 -5 6 5 -6 5" fill="none" stroke="#68736b" stroke-width="1.5"/><path class="signal " d="M214 0H304" pathLength="100" stroke="#ffb77a" stroke-width="2.5" opacity="0"/><path d="M526 0H611m-6 -5 6 5 -6 5" fill="none" stroke="#68736b" stroke-width="1.5"/><path class="signal second" d="M526 0H611" pathLength="100" stroke="#cefa75" stroke-width="2.5" opacity="0"/>
+</g>
+<rect x="28" y="151" width="868" height="213" rx="10" fill="#1b1f1d" stroke="#393e3a"/>
+<g transform="translate(29 152)">
+<text x="23" y="32" class="mono">snippet.py</text><text x="353" y="32" class="small dim">Python</text>
+<path d="M0 49L434 49" stroke="#363c38"/>
+<rect class="mark" x="0" y="130" width="434" height="34" fill="#422e20"/>
+<rect y="130" width="3" height="34" fill="#ffb77a"/>
+<text x="23" y="86" class="num">1</text><text x="52" y="86" class="code"><tspan fill="#c5afff">try</tspan>:</text>
+<text x="23" y="120" class="num">2</text><text x="102" y="120" class="code">seats = <tspan fill="#8ed1ff">int</tspan>(raw)</text>
+<text x="23" y="154" class="num amber">3</text><text x="52" y="154" class="code"><tspan fill="#c5afff">except</tspan>:</text>
+<text x="23" y="188" class="num">4</text><text x="102" y="188" class="code">seats = <tspan fill="#ffcb93">0</tspan></text>
+</g>
+<path d="M463 152L463 363" stroke="#363c38"/>
+<g transform="translate(491 190)">
+<text x="0" y="0" class="small amber">Line 3 · High severity</text>
+<text x="301" y="0" class="small dim">88 / 100</text>
+<text x="0" y="52" class="title">Bare exception handler</text>
+<text x="0" y="90" class="body">A bare except catches interrupts too.</text>
+<text x="0" y="119" class="body">Catch ValueError for this conversion.</text>
+</g>
+</svg>

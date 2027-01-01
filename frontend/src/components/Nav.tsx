@@ -20,6 +20,7 @@ export function Nav() {
                 <GitPullRequest />
                 Example review
               </NavLink>
+              <a href="/replay.html">Review replay</a>
               {user && (
                 <>
                   <NavLink to="/submit">

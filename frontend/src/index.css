@@ -34,12 +34,12 @@ code, textarea { font-family: var(--mono); }
 .title-line, .details, .details span, .tag, .intro, .file-head, .deltas, .finding-head,
 .finding-head h2, .filter, .location, .level, .finding-body h3, .fix-actions, .submit-actions,
 .editor-foot, .submit-actions label { display: flex; align-items: center; gap: 8px; }
-.mast nav { min-height: 70px; gap: 50px; font-size: 14px; font-weight: 540; }
+.mast nav { min-height: 70px; gap: 25px; font-size: 14px; font-weight: 540; }
 .brand { font-size: 21px; letter-spacing: -.9px; font-weight: 760; gap: 10px; }
 .brand img { width: 32px; }
 .account { margin-left: auto; gap: 21px; }
-.email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; color: var(--muted); }
-.links { gap: 28px; align-self: stretch; align-items: stretch; }
+.email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; color: var(--muted); }
+.links { gap: 20px; align-self: stretch; align-items: stretch; }
 .links a { position: relative; color: var(--muted); }
 .links a.active { color: var(--blue); }
 .links a.active::after { content: ""; position: absolute; height: 3px; inset: auto 0 -1px; background: var(--blue); }
