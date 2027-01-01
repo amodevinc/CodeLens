@@ -68,6 +68,10 @@ class ReviewDetail(ReviewOut):
     files: list[File]
 
 
+class ReviewCreated(ReviewDetail):
+    fallback_reason: str | None = Field(default=None, exclude_if=lambda reason: reason is None)
+
+
 class ReviewStats(BaseModel):
     total_reviews: int
     average_score: float

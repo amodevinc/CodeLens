@@ -21,7 +21,7 @@ def example():
     return schemas.ReviewExample(code=code, language="diff", **vars(result))
 
 
-@router.post("", response_model=schemas.ReviewDetail, status_code=201)
+@router.post("", response_model=schemas.ReviewCreated, status_code=201)
 def create_review(
     payload: schemas.ReviewCreate,
     db: Database,
@@ -53,8 +53,13 @@ def create_review(
     db.commit()
     db.refresh(review)
 
-    return schemas.ReviewDetail(
-        **_to_review_out(review).model_dump(), code=code, files=result.files, context=result.context
+    # Automatic mode without a configured provider is a normal local review.
+    reason = result.fallback_reason
+    if reason == "no_key" and "use_ai" not in payload.model_fields_set:
+        reason = None
+    return schemas.ReviewCreated(
+        **_to_review_out(review).model_dump(), code=code, files=result.files, context=result.context,
+        fallback_reason=reason,
     )
 
 
