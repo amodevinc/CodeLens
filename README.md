@@ -2,14 +2,14 @@
 
 CodeLens reviews Git diffs and code snippets. **Local checks run on every review.** An optional LLM can add findings, but a clean model reply can’t erase a bug the local reviewer caught.
 
-<a href="#replay-the-review">
+<a href="https://amodevinc.github.io/amodevinc/codelens/">
   <picture>
     <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/amodevinc/CodeLens/main/docs/review-mobile.svg">
     <img src="docs/review.svg" width="100%" alt="CodeLens rejects an empty simulated model response. Static checks catch a bare except on line 3 of snippet.py and score the snippet 88 out of 100.">
   </picture>
 </a>
 
-[Replay six cases](#replay-the-review) · [Run the app](#run-locally) · [Review a pull request](#automatic-github-reviews) · [Inspect the tests](backend/tests/test_model_reviews.py)
+**[Replay six cases](https://amodevinc.github.io/amodevinc/codelens/)** · [Run the app](#run-locally) · [Review a pull request](#automatic-github-reviews) · [Inspect the tests](backend/tests/test_model_reviews.py)
 
 ## The bug that passed as a review
 
@@ -24,7 +24,9 @@ That line can swallow an operator’s attempt to interrupt the program. Catching
 
 ## Replay the review
 
-[Open the offline replay file](frontend/public/replay.html), choose **Download raw file** in GitHub and open the saved HTML in a browser. No login or API key needed. Compare **Clean review** with **Missed bug**.
+[Open the replay in your browser](https://amodevinc.github.io/amodevinc/codelens/). Compare **Clean review** with **Missed bug**. The simulated reply is identical. The local check changes the score.
+
+[Offline HTML](frontend/public/replay.html) · The same example also works without a connection.
 
 | Simulated reply | What CodeLens kept | Score |
 | --- | --- | ---: |
